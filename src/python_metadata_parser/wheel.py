@@ -91,7 +91,8 @@ def parse_dist_info(files: dict[str, bytes]) -> DistInfo:
     top_level = (
         x.split("/", maxsplit=1)[0].split(".", maxsplit=1)[0]
         for x in file_list
-        if x.endswith((".py", ".so"))
+        # Files in the .data folder are installed elsewhere, so its name isn't a module.
+        if x.endswith((".py", ".so")) and not x.split("/", maxsplit=1)[0].endswith(".data")
     )
     ret["top_level.txt"] = sorted({*ret["top_level.txt"], *top_level})
     for file in files:
@@ -138,9 +139,12 @@ def load_wheel_package(wheel: str) -> WheelPackage:
                 with zp.open(file) as f:
                     dist_info_files[rest[0]] = f.read()
             elif first.endswith(".data"):
-                second, _rest = file.split("/", maxsplit=1)
-                lst = cast("dict[str, list[str]]", data_dir)[second]
-                lst.append(file)
+                category = rest[0].split("/", maxsplit=1)[0]
+                lst = cast("dict[str, list[str]]", data_dir).get(category)
+                if lst is None:
+                    logger.debug("Unknown .data category: %s", file)
+                else:
+                    lst.append(file)
             else:
                 other.append(file)
                 if file.endswith(".py"):

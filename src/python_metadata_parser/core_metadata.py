@@ -83,13 +83,13 @@ def normalize(name: str) -> str:
 
 
 def loads(data: bytes | bytearray | str) -> RawCoreMetadata:
-    if isinstance(data, str):
-        msg = email.message_from_string(data)
-    else:
-        msg = email.message_from_bytes(data)
+    if not isinstance(data, str):
+        # Core Metadata is UTF-8, but email.message_from_bytes only decodes ASCII.
+        data = data.decode("utf-8", errors="replace")
+    msg = email.message_from_string(data)
 
     ret: dict[str, str | list[str]] = {}
-    # A header with raw 8-bit bytes is an email.header.Header, not a str.
+    # A header with surrogate escapes is an email.header.Header, not a str.
     for k, v in cast("Iterable[tuple[str, object]]", msg.items()):
         if not isinstance(v, str):
             logger.debug("Was not parsed as a string! %s", v)

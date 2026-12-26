@@ -115,8 +115,19 @@ def test_loads_keeps_non_ascii_text() -> None:
     assert data["Body"] == "नमस्ते\n"
 
 
-def test_loads_turns_8_bit_headers_into_str() -> None:
-    data = core_metadata.loads("Name: paquete\nSummary: señal\n\n".encode())
+@pytest.mark.parametrize("convert", [bytes, bytearray])
+def test_loads_reads_bytes_as_utf_8(convert: type[bytes | bytearray]) -> None:
+    text = "Name: paquete\nSummary: señal 信号\n\nनमस्ते\n"
+    assert core_metadata.loads(convert(text.encode())) == core_metadata.loads(text)
+
+
+def test_loads_replaces_invalid_utf_8() -> None:
+    data = core_metadata.loads("Name: paquete\nSummary: señal\n\n".encode("latin-1"))
+    assert data.get("Summary") == "se\ufffdal"
+
+
+def test_loads_turns_surrogate_escapes_into_str() -> None:
+    data = core_metadata.loads("Name: paquete\nSummary: se\udcf1al\n\n")
     assert isinstance(data.get("Summary"), str)
 
 
@@ -162,6 +173,28 @@ def test_load_wheel_package(wheel_path: Path) -> None:
         "console_scripts": {"paquete": "mi_paquete:main"}
     }
     assert package["dist_info"]["top_level.txt"] == ["mi_paquete"]
+
+
+def test_load_wheel_package_with_a_data_folder(tmp_path: Path) -> None:
+    path = tmp_path / "datos-1.0-py3-none-any.whl"
+    script = "datos-1.0.data/scripts/datos.py"
+    config = "datos-1.0.data/data/etc/datos/config.json"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("datos/__init__.py", "")
+        z.writestr(script, "")
+        z.writestr(config, "{}")
+        z.writestr("datos-1.0.data/otro/x", "")
+        z.writestr("datos-1.0.dist-info/METADATA", "Name: datos\nVersion: 1.0\n\n")
+        z.writestr("datos-1.0.dist-info/RECORD", f"datos/__init__.py,,\n{script},,\n{config},,\n")
+    package = wheel.load_wheel_package(str(path))
+    assert package["data"] == {
+        "purelib": [],
+        "platlib": [],
+        "headers": [],
+        "scripts": [script],
+        "data": [config],
+    }
+    assert package["dist_info"]["top_level.txt"] == ["datos"]
 
 
 def test_pyproject_loads() -> None:
