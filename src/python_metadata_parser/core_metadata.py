@@ -3,15 +3,16 @@ from __future__ import annotations
 import email
 import logging
 from typing import TYPE_CHECKING
+from typing import cast
 
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from typing import Optional
-
-    from typing_extensions import Literal
-    from typing_extensions import NotRequired
-    from typing_extensions import TypedDict
+    from collections.abc import Iterable
+    from typing import Any
+    from typing import Literal
+    from typing import NotRequired
+    from typing import TypedDict
 
     from python_metadata_parser.pyproject import PyProjectProject
     from python_metadata_parser.pyproject import PyProjectProjectAuthorOrMaintainer
@@ -54,7 +55,7 @@ if TYPE_CHECKING:
             "Provides": NotRequired[str],
             "Obsoletes": NotRequired[str],
             # Extra Field
-            "Body": Optional[str],
+            "Body": str | None,
         },
     )
     # History
@@ -87,55 +88,57 @@ def loads(data: bytes | bytearray | str) -> RawCoreMetadata:
     else:
         msg = email.message_from_bytes(data)
 
-    ret: RawCoreMetadata = {}  # type: ignore[typeddict-item]
-    for k, v in msg.items():
+    ret: dict[str, str | list[str]] = {}
+    # A header with raw 8-bit bytes is an email.header.Header, not a str.
+    for k, v in cast("Iterable[tuple[str, object]]", msg.items()):
         if not isinstance(v, str):
             logger.debug("Was not parsed as a string! %s", v)
             v = str(v)  # noqa: PLW2901
         if k not in ret:
-            ret[k] = v  # type: ignore[literal-required]
+            ret[k] = v
         else:
-            previous = ret[k]  # type: ignore[literal-required]
-            if not isinstance(previous, list):
-                ret[k] = [previous]  # type: ignore[literal-required]
-            ret[k].append(v)  # type: ignore[literal-required]
+            previous = ret[k]
+            if isinstance(previous, list):
+                previous.append(v)
+            else:
+                ret[k] = [previous, v]
 
     ret["Body"] = str(msg.get_payload())
 
-    for k, v in ret.items():  # type: ignore[assignment]
+    for k, v in ret.items():
         if k in __list_fields__:
             if not isinstance(v, list):
-                ret[k] = [v]  # type: ignore[literal-required]
+                ret[k] = [v]
         elif not isinstance(v, str):
             logger.error("%s should not be a list!", k)
 
-    return ret
+    return cast("RawCoreMetadata", ret)
 
 
 def update_deprecated_metadata_fields(data: RawCoreMetadata) -> RawCoreMetadata:
     data = data.copy()
     home_page = data.pop("Home-page", None)
-    if home_page:
+    if bool(home_page):
         logger.info("The 'Home-page' field is deprecated, use 'Project-URL' instead.")
         data.setdefault("Project-URL", []).append(f"Homepage, {home_page}")
 
     download_url = data.pop("Download-URL", None)
-    if download_url:
+    if bool(download_url):
         logger.info("The 'Download-URL' field is deprecated, use 'Project-URL' instead.")
         data.setdefault("Project-URL", []).append(f"Download, {download_url}")
 
     requires = data.pop("Requires", None)
-    if requires:
+    if bool(requires):
         logger.info("The 'Requires' field is deprecated, use 'Requires-Dist' instead.")
         data.setdefault("Requires-Dist", []).extend(requires)
 
     provides = data.pop("Provides", None)
-    if provides:
+    if bool(provides):
         logger.info("The 'Provides' field is deprecated, use 'Provides-Dist' instead.")
         data.setdefault("Provides-Dist", []).append(provides)
 
     obsoletes = data.pop("Obsoletes", None)
-    if obsoletes:
+    if bool(obsoletes):
         logger.info("The 'Obsoletes' field is deprecated, use 'Obsoletes-Dist' instead.")
         data.setdefault("Obsoletes-Dist", []).append(obsoletes)
 
@@ -163,17 +166,15 @@ def email_parser(
     import re
 
     items: list[PyProjectProjectAuthorOrMaintainer] = []
-    if email_value:
-        if name_value:
+    if bool(email_value):
+        if bool(name_value):
             items.append({"name": name_value, "email": email_value})
         else:
             pattern = re.compile(r"(?P<name>.*?)\s*<(?P<email>[^>]+)>")
-            for email in email_value.split(","):
-                match = pattern.search(email.strip())
+            for address in email_value.split(","):
+                match = pattern.search(address.strip())
                 if match:
-                    items.append(
-                        match.groupdict()  # type: ignore[arg-type]
-                    )
+                    items.append(cast("PyProjectProjectAuthorOrMaintainer", match.groupdict()))
     return items
 
 
@@ -210,7 +211,7 @@ def to_pyproject_toml(data: RawCoreMetadata) -> PyProjectProject:
     pyproject: PyProjectProject = {
         "name": normalize(data["Name"]),
         "version": data["Version"],
-        "dynamic": data.get("Dynamic") or [],  # type: ignore[typeddict-item]
+        "dynamic": cast("Any", data.get("Dynamic") or []),
         "description": data.get("Summary") or "",
         "readme": "README.md",
         "requires-python": data.get("Requires-Python") or ">=3.10",
@@ -250,7 +251,7 @@ def load_whl_file(filename: str) -> RawCoreMetadata:
 
     with zipfile.ZipFile(filename, "r") as z:
         dist_info = next((f for f in z.namelist() if f.endswith(".dist-info/METADATA")), None)
-        if not dist_info:
+        if not bool(dist_info):
             msg = "No .dist-info/METADATA file found in the wheel"
             raise ValueError(msg)
         with z.open(dist_info) as f:
@@ -267,7 +268,7 @@ if __name__ == "__main__":
         req = Request(url, headers=headers or {})  # noqa: S310
 
         with urlopen(req) as f:  # noqa: S310
-            return f.read().decode("utf-8")
+            return cast("bytes", f.read()).decode("utf-8")
 
     def get_metadata(package_name: str, version: str | None = None) -> str:
         import json
@@ -276,7 +277,7 @@ if __name__ == "__main__":
         html = download(url, headers={"Accept": "application/vnd.pypi.simple.v1+json"})
         data = json.loads(html)
 
-        version = version or data["versions"][-1]
+        version = version or cast("str", data["versions"][-1])
 
         if version and version not in data["versions"]:
             msg = f"Version {version} not found for package {package_name}"
