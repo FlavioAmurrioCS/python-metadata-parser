@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from typing import cast
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Literal
+    from typing import NotRequired
     from typing import TypedDict
-    from typing import Union
-
-    from typing_extensions import NotRequired
 
     PyProjectBuildSystem = TypedDict(
         "PyProjectBuildSystem",
@@ -79,7 +78,7 @@ if TYPE_CHECKING:
             "project": NotRequired[PyProjectProject],
             "tool": NotRequired[PyProjectTool],
             "dependency-groups": NotRequired[
-                dict[str, list[Union[str, dict[Literal["include-group"], str]]]]
+                dict[str, list[str | dict[Literal["include-group"], str]]]
             ],
         },
     )
@@ -87,14 +86,9 @@ if TYPE_CHECKING:
 
 def loads(content: str) -> PyProject:
     """Load a pyproject.toml content"""
-    import sys
+    import tomllib
 
-    if sys.version_info >= (3, 11):
-        import tomllib
-    else:
-        import tomli as tomllib
-
-    return tomllib.loads(content)  # type: ignore[return-value, unused-ignore]
+    return cast("PyProject", tomllib.loads(content))
 
 
 if __name__ == "__main__":

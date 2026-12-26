@@ -6,6 +6,7 @@ import glob
 import logging
 import os
 from typing import TYPE_CHECKING
+from typing import cast
 
 from python_metadata_parser import core_metadata
 
@@ -105,7 +106,7 @@ def extract_python_info(f: bytes) -> PythonFileInfo:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 ret.extend(alias.name for alias in node.names)
-            elif isinstance(node, ast.ImportFrom) and node.module:
+            elif isinstance(node, ast.ImportFrom) and bool(node.module):
                 ret.append(node.module)
     except Exception as e:  # noqa: BLE001
         logger.debug("Something went wrong: %s", str(e))
@@ -138,7 +139,7 @@ def load_wheel_package(wheel: str) -> WheelPackage:
                     dist_info_files[rest[0]] = f.read()
             elif first.endswith(".data"):
                 second, _rest = file.split("/", maxsplit=1)
-                lst: list[str] = data_dir[second]  # type:ignore[literal-required]
+                lst = cast("dict[str, list[str]]", data_dir)[second]
                 lst.append(file)
             else:
                 other.append(file)

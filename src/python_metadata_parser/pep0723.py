@@ -1,19 +1,14 @@
 from __future__ import annotations
 
-import sys
+import tomllib
 from typing import TYPE_CHECKING
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
+from typing import cast
 
 if TYPE_CHECKING:
     import re
     from collections.abc import Iterator
+    from typing import NotRequired
     from typing import TypedDict
-
-    from typing_extensions import NotRequired
 
     class ScriptMetadataTool(TypedDict): ...
 
@@ -32,7 +27,7 @@ def stream(script: str) -> Iterator[tuple[str, str, re.Match[str]]]:
 
     for match in re.finditer(REGEX, script):
         yield (
-            match.group("type"),
+            cast("str", match.group("type")),
             "".join(
                 line[2:] if line.startswith("# ") else line[1:]
                 for line in match.group("content").splitlines(keepends=True)
@@ -48,7 +43,7 @@ def read(script: str, name: str = "script") -> ScriptMetadata | None:
         msg = f"Multiple {name} blocks found"
         raise ValueError(msg)
     if len(matches) == 1:
-        return tomllib.loads(matches[0][1])  # type: ignore[return-value, unused-ignore]
+        return cast("ScriptMetadata", tomllib.loads(matches[0][1]))
     return None
 
 
@@ -61,8 +56,8 @@ def add(script: str, dependency: str) -> str:
         msg = "tomlkit is required to add dependencies"
         raise ImportError(msg) from e
 
-    config: ScriptMetadata = tomlkit.parse(content)  # type: ignore[assignment, unused-ignore]
-    config["dependencies"].append(dependency)
+    config = tomlkit.parse(content)
+    cast("list[str]", config["dependencies"]).append(dependency)
     new_content = "".join(
         f"# {line}" if line.strip() else f"#{line}"
         for line in tomlkit.dumps(config).splitlines(keepends=True)

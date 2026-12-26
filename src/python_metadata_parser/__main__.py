@@ -7,6 +7,7 @@ import re
 import zipfile
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
+from typing import cast
 from urllib.parse import urljoin
 from urllib.request import Request
 from urllib.request import urlopen
@@ -21,7 +22,7 @@ def download(url: str, headers: dict[str, str] | None = None) -> bytes:
     req = Request(url, headers=headers or {})  # noqa: S310
 
     with urlopen(req) as f:  # noqa: S310
-        return f.read()
+        return cast("bytes", f.read())
 
 
 _default_index = "https://pypi.org/simple/"
@@ -90,7 +91,7 @@ def main(argv: list[str] | tuple[str, ...] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    target: str = args.target
+    target = cast("str", args.target)
     meta: RawCoreMetadata
     with TemporaryDirectory() as temp_dir:
         if not os.path.isfile(target):

@@ -2,16 +2,11 @@ from __future__ import annotations
 
 import logging
 import subprocess
-import sys
+import tomllib
 from typing import TYPE_CHECKING
+from typing import cast
 
 import pytest
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib  # type: ignore[import-not-found,unused-ignore]
-
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -21,10 +16,10 @@ logger = logging.getLogger(__name__)
 def entrypoints() -> Generator[tuple[str, str], None, None]:
     with open("pyproject.toml", "rb") as f:
         pyproject = tomllib.load(f)
-    yield from pyproject["project"]["scripts"].items()
+    yield from cast("dict[str, str]", pyproject["project"]["scripts"]).items()
 
 
-@pytest.mark.parametrize("pair", entrypoints())
+@pytest.mark.parametrize("pair", list(entrypoints()))
 def test_help(pair: tuple[str, str]) -> None:
     k, _v = pair
     result = subprocess.run([k, "--help"], check=False, capture_output=True, text=True)  # noqa: S603
