@@ -1,5 +1,0 @@
----
-kind: Fixed
-body: >-
-  `load_wheel_package` reads wheels with a `.data` folder, such as `ruff`. It raised a `KeyError` before.
-time: 2026-12-26T04:30:00.000000Z
