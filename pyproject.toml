@@ -10,8 +10,8 @@ version = "0.2.0"
 description = "Parse Core Metadata, pyproject.toml, inline script metadata"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
 license-files = ["LICENSE"]
+license = "MIT"
 keywords = ["metadata", "core-metadata", "pyproject.toml", "pep723"]
 authors = [{ name = "Flavio Amurrio", email = "25621374+FlavioAmurrioCS@users.noreply.github.com" }]
 classifiers = [
